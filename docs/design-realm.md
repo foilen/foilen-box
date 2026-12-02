@@ -1,4 +1,3 @@
-<!-- TODO - Human verify -->
 # Realm library design notes
 
 Design rationale for `realm/`. For how to write a feature, see `features.md`.
@@ -107,7 +106,7 @@ See `features.md` for the overview. Details:
   announced right away.
 - `groupKey` identifies a group by its key pair, so a rename is not treated as remove + add.
 
-## Group-based access (`relay.go`)
+## Group-based access (`relay.go`)<!-- TODO ----- Human verify -->
 
 There are no per-action permissions. A peer may invoke another peer's feature handlers only if they share
 at least one confirmed group (`peerInCommonGroup` checks the peer's confirmed `GroupNames` against our own
