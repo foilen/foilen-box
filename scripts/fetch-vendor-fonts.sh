@@ -1,6 +1,18 @@
 #!/bin/bash
+#
+# Downloads the pinned vendor fonts listed in vendor-fonts.list (exact,
+# versioned fonts.gstatic.com URLs that never change) and installs the
+# checked-in google-fonts.css, which is already rewritten to local file names.
+# Because every fetched URL is immutable, the output of this script is stable
+# and the Nix fixed-output hash (flake.nix: vendorFonts outputHash) never
+# mismatches.
+#
+# To upgrade a font: update its URL in vendor-fonts.list and its src in
+# google-fonts.css, then refresh the outputHash in flake.nix.
 
 set -e
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 OUT_DIR="$1"
 if [ -z "$OUT_DIR" ]; then
@@ -15,30 +27,23 @@ fi
 
 mkdir -p "$OUT_DIR"
 
-echo "Downloading Google Fonts CSS and font files..."
-curl -s -f "https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Material+Symbols+Outlined" -o "$OUT_DIR/google-fonts.css"
+FONT_COUNT=0
+while IFS= read -r url; do
+    case "$url" in
+        ""|\#*) continue ;;
+    esac
+    filename=$(basename "$url")
+    echo "  Downloading $filename"
+    curl -s -f "$url" -o "$OUT_DIR/$filename"
+    FONT_COUNT=$((FONT_COUNT + 1))
+done < "$SCRIPT_DIR/vendor-fonts.list"
 
-if [ ! -s "$OUT_DIR/google-fonts.css" ]; then
-    echo "ERROR: Failed to download Google Fonts CSS"
+if [ "$FONT_COUNT" -eq 0 ]; then
+    echo "ERROR: no font URLs found in $SCRIPT_DIR/vendor-fonts.list"
     exit 1
 fi
 
-# Download font files referenced in the Google Fonts CSS
-FONT_URLS=$(grep -oE "https://fonts\.gstatic\.com[^)]*" "$OUT_DIR/google-fonts.css" | sort -u)
-FONT_COUNT=0
-while IFS= read -r url; do
-    if [ -z "$url" ]; then
-        continue
-    fi
-    filename=$(basename "$url")
-    curl -s -f "$url" -o "$OUT_DIR/$filename"
-    FONT_COUNT=$((FONT_COUNT + 1))
-    echo "  ✓ Downloaded font: $filename"
-done <<< "$FONT_URLS"
+cp "$SCRIPT_DIR/google-fonts.css" "$OUT_DIR/google-fonts.css"
 
 echo "Downloaded $FONT_COUNT font files"
-
-# Rewrite the CSS to point to local font files
-sed -i -E 's|https://fonts\.gstatic\.com/[^)]*/([^/)]+)|\1|g' "$OUT_DIR/google-fonts.css"
-
 echo "✓ Fonts fetched"

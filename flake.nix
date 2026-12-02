@@ -22,12 +22,13 @@
           nativeBuildInputs = [ pkgs.curl pkgs.gnused pkgs.cacert ];
           SSL_CERT_FILE = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
           buildPhase = ''
-            bash ${./scripts/fetch-vendor-fonts.sh} $out
+            cp -r ${./scripts} scripts
+            bash scripts/fetch-vendor-fonts.sh $out
           '';
           dontInstall = true;
           outputHashMode = "recursive";
           outputHashAlgo = "sha256";
-          outputHash = "sha256-RXmGcYdhvDlcXwnhxY5JuPJ77DU+rWtA2s7RkjmtX94=";
+          outputHash = "sha256-9O9slhjh7MPIjOcJZS5Tw7Cau0WqrX4auhX9laswFzc=";
         };
 
         vendorJs = pkgs.stdenvNoCC.mkDerivation {
@@ -42,7 +43,7 @@
           dontInstall = true;
           outputHashMode = "recursive";
           outputHashAlgo = "sha256";
-          outputHash = "sha256-zkNfARievp9PhE15HSWSlFPMsJCn5qyPlNRidFWsdQ4=";
+          outputHash = "sha256-Lnl0dZPSFiEoh+8lMAqUV1p9Eb4+nYsL1cHN1ya70M0=";
         };
       in
       {

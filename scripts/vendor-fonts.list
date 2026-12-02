@@ -1,0 +1,12 @@
+# Pinned Google Fonts files: exact versioned fonts.gstatic.com URLs, which are
+# immutable (the /s/<family>/v<NN>/ segment never changes once published).
+# Fetched by scripts/fetch-vendor-fonts.sh; the matching google-fonts.css
+# (already rewritten to local file names) is checked in next to this file.
+#
+# To upgrade a font: replace its URL here AND its src in google-fonts.css,
+# then update outputHash of vendorFonts in flake.nix (set it to a wrong value,
+# run `nix build`, copy the "got:" hash back).
+https://fonts.gstatic.com/s/materialsymbolsoutlined/v387/kJF1BvYX7BgnkSrUwT8OhrdQw4oELdPIeeII9v6oDMzByHX9rA6RzaxHMPdY43zj-jCxv3fzvRNU22ZXGJpEpjC_1v-p_4MrImHCIJIZrDCvHOem.ttf
+https://fonts.gstatic.com/s/roboto/v51/KFOMCnqEu92Fr1ME7kSn66aGLdTylUAMQXC89YmC2DPNWubEbWmT.ttf
+https://fonts.gstatic.com/s/roboto/v51/KFOMCnqEu92Fr1ME7kSn66aGLdTylUAMQXC89YmC2DPNWub2bWmT.ttf
+https://fonts.gstatic.com/s/roboto/v51/KFOMCnqEu92Fr1ME7kSn66aGLdTylUAMQXC89YmC2DPNWuYjammT.ttf

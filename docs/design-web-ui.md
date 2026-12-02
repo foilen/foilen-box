@@ -54,8 +54,10 @@ Design rationale for `internal/webserver/web/`.
 
 - Mirrors esm.sh module graphs locally, rewriting every import to a relative path, so the browser never hits
   esm.sh at runtime. Source maps comments are stripped since they point at esm.sh.
-- Every URL is pinned to an exact version: a range would change the fetched content (and the Nix
-  `outputHash`) whenever upstream releases.
+- Every URL is fetched with `?pin=<ESM_BUILD>`, so even range specifiers (e.g. `/d3@^7.9.0`) resolve inside one
+  fixed esm.sh build and redirect to exact-version URLs served as immutable. Without the pin, ranges roll
+  forward whenever upstream releases and the fetched content (and the Nix `outputHash`) changes. Bump
+  `ESM_BUILD` in the script to upgrade deliberately.
 - The import regex avoids matching `import`/`export` inside strings or identifiers of minified bundles
   (e.g. `ur="@import"` in stylis), and restricts the clause before `from` to identifier-like characters.
 - The entry module is saved as `vendor-js/<name>/entry.mjs` so the app imports a stable path.
