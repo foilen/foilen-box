@@ -43,7 +43,7 @@
           dontInstall = true;
           outputHashMode = "recursive";
           outputHashAlgo = "sha256";
-          outputHash = "sha256-Lnl0dZPSFiEoh+8lMAqUV1p9Eb4+nYsL1cHN1ya70M0=";
+          outputHash = "sha256-fQa8TbyLMrgrjCun8agf/yU+gx+FlxdlmSUrtZ55oG8=";
         };
       in
       {
