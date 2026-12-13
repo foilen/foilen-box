@@ -64,6 +64,13 @@ See `features.md` for the overview. Details:
 
 ## Discovery
 
+- A discovery event (UDP broadcast, DHT record, manual add) only triggers an outgoing dial when we are not
+  already connected, the event carried addresses, and we do **not** already share a confirmed group with that
+  peer. A peer whose announced group is already confirmed between the two nodes is left alone: ring maintenance
+  reconnects ring neighbors, and everyone else can still dial us. This keeps non-ring peers from churning
+  connect/disconnect cycles on every broadcast beat.
+- Announcing a group we don't hold is ignored: broadcast/DHT only match topics of our own configured groups.
+
 ### UDP broadcast (`discovery_udpbroadcast*.go`)
 
 - Fixed port `58421`, shared by every node regardless of group.

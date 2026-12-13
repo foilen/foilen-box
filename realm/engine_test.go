@@ -3,7 +3,10 @@ package realm
 
 import (
 	"testing"
+	"time"
 
+	"github.com/libp2p/go-libp2p/core/host"
+	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
 
 	"foilen-realm/keypair"
@@ -299,4 +302,100 @@ func TestReconcileAddingGroupKeepsHostRunning(t *testing.T) {
 	if e.udpBroadcastConn != nil {
 		t.Error("expected UDP broadcast socket to be closed after disabling it")
 	}
+}
+
+func TestShouldDialFoundPeer(t *testing.T) {
+	groups := []model.Group{{Name: "family"}}
+	unknown := model.PeerInfo{ID: "x"}
+	confirmedShared := model.PeerInfo{ID: "x", GroupNames: []string{"family"}}
+	confirmedOther := model.PeerInfo{ID: "x", GroupNames: []string{"work"}}
+
+	cases := []struct {
+		name      string
+		connected bool
+		hasAddrs  bool
+		existing  model.PeerInfo
+		want      bool
+	}{
+		{"disconnected with addrs and no confirmed shared group dials", false, true, unknown, true},
+		{"disconnected with addrs and only unshared confirmed group dials", false, true, confirmedOther, true},
+		{"already connected does not dial", true, true, unknown, false},
+		{"no addrs does not dial", false, false, unknown, false},
+		{"confirmed shared group does not dial", false, true, confirmedShared, false},
+	}
+	for _, c := range cases {
+		if got := shouldDialFoundPeer(c.connected, c.hasAddrs, c.existing, groups); got != c.want {
+			t.Errorf("%s: shouldDialFoundPeer() = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+func TestHandleFoundPeerSkipsDialWhenSharedGroupAlreadyConfirmed(t *testing.T) {
+	dirA := t.TempDir()
+	kpA, err := keypair.Generate()
+	if err != nil {
+		t.Fatalf("keypair.Generate() error = %v", err)
+	}
+	eA := newTestEngine(t, dirA)
+	defer eA.Stop()
+	groupKP, err := keypair.Generate()
+	if err != nil {
+		t.Fatalf("keypair.Generate() error = %v", err)
+	}
+	if err := eA.Start(model.Config{
+		PeerID: kpA,
+		Groups: []model.Group{{Name: "family", KeyPair: groupKP}},
+	}); err != nil {
+		t.Fatalf("Start() error = %v", err)
+	}
+
+	dirB := t.TempDir()
+	kpB, err := keypair.Generate()
+	if err != nil {
+		t.Fatalf("keypair.Generate() error = %v", err)
+	}
+	eB := newTestEngine(t, dirB)
+	defer eB.Stop()
+	if err := eB.Start(model.Config{PeerID: kpB}); err != nil {
+		t.Fatalf("Start() error = %v", err)
+	}
+
+	bID, err := peer.Decode(kpB.ID)
+	if err != nil {
+		t.Fatalf("peer.Decode() error = %v", err)
+	}
+	addrInfo := peer.AddrInfo{ID: bID, Addrs: parseMultiaddrs(eB.Addrs())}
+	if len(addrInfo.Addrs) == 0 {
+		t.Fatal("remote engine has no listen addresses")
+	}
+	hA := eA.getHost()
+
+	// Announced group not yet confirmed: discovery dial connects.
+	eA.handleFoundPeer(addrInfo, "family", "broadcast")
+	waitForConnectedness(t, hA, bID, true)
+
+	// Once the group is confirmed and the connection drops, rediscovery must not dial again.
+	eA.peers.AddGroupName(kpB.ID, "family")
+	if err := hA.Network().ClosePeer(bID); err != nil {
+		t.Fatalf("ClosePeer() error = %v", err)
+	}
+	waitForConnectedness(t, hA, bID, false)
+
+	eA.handleFoundPeer(addrInfo, "family", "broadcast")
+	time.Sleep(500 * time.Millisecond)
+	if hA.Network().Connectedness(bID) == network.Connected {
+		t.Error("dialed a peer whose shared group is already confirmed")
+	}
+}
+
+func waitForConnectedness(t *testing.T, h host.Host, id peer.ID, want bool) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if (h.Network().Connectedness(id) == network.Connected) == want {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("connectedness(%s) did not become %v within 5s", id, want)
 }

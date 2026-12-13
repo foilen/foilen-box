@@ -102,22 +102,35 @@ func (e *Engine) handleFoundPeer(info peer.AddrInfo, groupName, source string) {
 		Version:             existing.Version,
 	}, source)
 
-	if !connected && len(info.Addrs) > 0 {
-		e.mu.Lock()
-		dialCtx := e.ctx
-		e.mu.Unlock()
-		if dialCtx == nil {
-			return
+	e.mu.Lock()
+	groups := e.cfg.Groups
+	dialCtx := e.ctx
+	e.mu.Unlock()
+
+	if !shouldDialFoundPeer(connected, len(info.Addrs) > 0, existing, groups) {
+		if !connected && len(info.Addrs) > 0 {
+			log.Printf("realm engine: not connecting to peer %s: a shared group is already confirmed", e.peers.Label(id))
 		}
-		go func(dialCtx context.Context, info peer.AddrInfo) {
-			connectCtx, cancel := context.WithTimeout(dialCtx, dialTimeout)
-			defer cancel()
-			log.Printf("realm engine: connecting to newly found peer %s", e.peers.Label(info.ID.String()))
-			if err := h.Connect(connectCtx, info); err != nil {
-				log.Printf("realm engine: failed to connect to newly found peer %s: %v", e.peers.Label(info.ID.String()), err)
-			}
-		}(dialCtx, info)
+		return
 	}
+	if dialCtx == nil {
+		return
+	}
+	go func(dialCtx context.Context, info peer.AddrInfo) {
+		connectCtx, cancel := context.WithTimeout(dialCtx, dialTimeout)
+		defer cancel()
+		log.Printf("realm engine: connecting to newly found peer %s", e.peers.Label(info.ID.String()))
+		if err := h.Connect(connectCtx, info); err != nil {
+			log.Printf("realm engine: failed to connect to newly found peer %s: %v", e.peers.Label(info.ID.String()), err)
+		}
+	}(dialCtx, info)
+}
+
+func shouldDialFoundPeer(connected, hasAddrs bool, existing model.PeerInfo, groups []model.Group) bool {
+	if connected || !hasAddrs {
+		return false
+	}
+	return !hasCommonGroup(existing.GroupNames, groups)
 }
 
 func (e *Engine) keepAliveLoop(ctx context.Context) {
