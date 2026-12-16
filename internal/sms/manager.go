@@ -18,8 +18,6 @@ import (
 	"foilen-box/internal/notify"
 )
 
-const pollInterval = 5 * time.Second
-
 const notifyFreshnessWindow = 10 * time.Minute
 
 type Manager struct {
@@ -32,9 +30,10 @@ type Manager struct {
 	bridge  PlatformBridge
 	baseURL string
 
-	pollMu     sync.Mutex
-	knownKeys  map[string]map[string]bool
-	seededMaps map[string]bool
+	pollMu      sync.Mutex
+	knownKeys   map[string]map[string]bool
+	seededMaps  map[string]bool
+	unsubscribe func()
 }
 
 func NewManager(mapsFeature *realmmaps.Feature, cfg *Service, localPeerID func() string, localGroups func() []realmmodel.Group) *Manager {
@@ -72,29 +71,24 @@ func (m *Manager) getBaseURL() string {
 	return m.baseURL
 }
 
-// Poll loop
+// Event-driven updates
 
 func (m *Manager) Start() {
-	go func() {
-		m.pollOnce()
-		ticker := time.NewTicker(pollInterval)
-		defer ticker.Stop()
-		for range ticker.C {
-			m.pollOnce()
-		}
-	}()
+	m.unsubscribe = m.mapsFeature.Subscribe(m.onMapChange)
+	m.seedKnownKeys()
 }
 
 func mapKey(groupID, storeName string) string {
 	return groupID + "|" + storeName
 }
 
-func (m *Manager) pollOnce() {
-	cfg := m.cfg.Load()
-	localID := m.localPeerID()
-	if localID == "" {
+// seedKnownKeys marks all existing entries as known so that only changes after Start are acted on.
+func (m *Manager) seedKnownKeys() {
+	if m.localPeerID() == "" {
 		return
 	}
+	m.pollMu.Lock()
+	defer m.pollMu.Unlock()
 	for _, s := range m.mapsFeature.ListSummaries() {
 		if !IsSmsStore(s.StoreName) {
 			continue
@@ -103,58 +97,85 @@ func (m *Manager) pollOnce() {
 		if encrypted && !available {
 			continue
 		}
-		m.processStore(s.GroupID, s.StoreName, rm, localID, cfg)
+		id := mapKey(s.GroupID, s.StoreName)
+		known := m.knownKeys[id]
+		if known == nil {
+			known = map[string]bool{}
+			m.knownKeys[id] = known
+		}
+		m.seededMaps[id] = true
+		for key := range rm.Entries {
+			known[key] = true
+		}
 	}
 }
 
-func (m *Manager) processStore(groupID, storeName string, rm realmmodel.RealmMap, localID string, cfg Config) {
-	id := mapKey(groupID, storeName)
+func (m *Manager) onMapChange(ev realmmodel.ChangeEvent) {
+	if !IsSmsStore(ev.StoreName) {
+		return
+	}
+	localID := m.localPeerID()
+	if localID == "" {
+		return
+	}
+	cfg := m.cfg.Load()
+	isOwnStore := cfg.Enabled && cfg.GroupID == ev.GroupID && cfg.StoreName == ev.StoreName
 
 	m.pollMu.Lock()
+	id := mapKey(ev.GroupID, ev.StoreName)
 	known := m.knownKeys[id]
 	if known == nil {
 		known = map[string]bool{}
 		m.knownKeys[id] = known
 	}
-	firstPass := !m.seededMaps[id]
-	m.seededMaps[id] = true
+	if ev.Type == realmmodel.EntryDeleted {
+		delete(known, ev.Key)
+		m.pollMu.Unlock()
+		return
+	}
+	// Entries seen before the initial seeding are treated as already known.
+	if !m.seededMaps[id] {
+		known[ev.Key] = true
+		m.pollMu.Unlock()
+		return
+	}
+	alreadyKnown := known[ev.Key]
+	known[ev.Key] = true
 	m.pollMu.Unlock()
 
-	isOwnStore := cfg.Enabled && cfg.GroupID == groupID && cfg.StoreName == storeName
-
-	for key, entry := range rm.Entries {
-		peerID, kind, ok := parseKey(key)
-		if !ok {
-			continue
-		}
-
-		if kind == kindCreate {
-			if isOwnStore && peerID == localID {
-				m.fulfillCreate(groupID, storeName, key, entry)
-			}
-			continue
-		}
-		if kind == kindEnabled {
-			continue
-		}
-
-		m.pollMu.Lock()
-		alreadyKnown := known[key]
-		known[key] = true
-		m.pollMu.Unlock()
-		if alreadyKnown || firstPass || peerID == localID {
-			continue
-		}
-
-		var msg SmsMessage
-		if err := json.Unmarshal([]byte(entry.Value), &msg); err != nil {
-			continue
-		}
-		if time.Since(time.UnixMilli(msg.TimestampUnixMillis)) > notifyFreshnessWindow {
-			continue
-		}
-		m.notify(groupID, storeName, msg)
+	if alreadyKnown || ev.New == nil {
+		return
 	}
+	m.handleEntry(ev.GroupID, ev.StoreName, ev.Key, *ev.New, isOwnStore, localID)
+}
+
+func (m *Manager) handleEntry(groupID, storeName, key string, entry realmmodel.MapEntry, isOwnStore bool, localID string) {
+	peerID, kind, ok := parseKey(key)
+	if !ok {
+		return
+	}
+
+	if kind == kindCreate {
+		if isOwnStore && peerID == localID {
+			m.fulfillCreate(groupID, storeName, key, entry)
+		}
+		return
+	}
+	if kind == kindEnabled {
+		return
+	}
+	if peerID == localID {
+		return
+	}
+
+	var msg SmsMessage
+	if err := json.Unmarshal([]byte(entry.Value), &msg); err != nil {
+		return
+	}
+	if time.Since(time.UnixMilli(msg.TimestampUnixMillis)) > notifyFreshnessWindow {
+		return
+	}
+	m.notify(groupID, storeName, msg)
 }
 
 func (m *Manager) fulfillCreate(groupID, storeName, key string, entry realmmodel.MapEntry) {

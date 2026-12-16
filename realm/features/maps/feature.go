@@ -378,6 +378,73 @@ func (f *Feature) GetMap(groupID, storeName string) (rm model.RealmMap, encrypte
 	return decrypted, true, true
 }
 
+// Change events
+
+// Subscribe registers fn to be called on every map change (local writes and applied remote events).
+// For encrypted stores the event is decrypted first; events that fail verification or decryption are dropped.
+func (f *Feature) Subscribe(fn func(model.ChangeEvent)) (unsubscribe func()) {
+	return f.store.Subscribe(func(ev model.ChangeEvent) {
+		decrypted, ok := f.decryptChangeEvent(ev)
+		if !ok {
+			return
+		}
+		fn(decrypted)
+	})
+}
+
+func (f *Feature) decryptChangeEvent(ev model.ChangeEvent) (model.ChangeEvent, bool) {
+	cfg := f.configForStore(ev.GroupID, ev.StoreName)
+	if cfg.Encryption == nil {
+		return ev, true
+	}
+	reg := f.registrar()
+	if reg == nil {
+		return ev, false
+	}
+	identity, ok := model.FindIdentityByID(reg.Config().Identities, cfg.Encryption.IdentityID)
+	if !ok {
+		return ev, false
+	}
+	identityPriv, err := keypair.PrivateKey(identity.KeyPair)
+	if err != nil {
+		return ev, false
+	}
+	symmetricKey, err := openSymmetricKey(cfg.Encryption.EncryptedSymmetricKey, identityPriv)
+	if err != nil {
+		return ev, false
+	}
+	identityPub := identityPriv.GetPublic()
+
+	decryptSide := func(e *model.MapEntry) (string, *model.MapEntry) {
+		if e == nil {
+			return "", nil
+		}
+		mapEv := model.MapEvent{GroupID: ev.GroupID, StoreName: ev.StoreName, Key: ev.Key, Value: e.Value, Deleted: e.Deleted, UpdatedAtUnixMillis: e.UpdatedAtUnixMillis, OriginPeerID: e.OriginPeerID, Nonce: e.Nonce, IdentitySignature: e.IdentitySignature}
+		if !verifyEncryptedEvent(identityPub, mapEv) {
+			return "", nil
+		}
+		realKey, value, err := decryptEntry(e.Value, e.Nonce, symmetricKey)
+		if err != nil {
+			return "", nil
+		}
+		return realKey, &model.MapEntry{Value: value, Deleted: e.Deleted, UpdatedAtUnixMillis: e.UpdatedAtUnixMillis, OriginPeerID: e.OriginPeerID}
+	}
+
+	newKey, newEntry := decryptSide(ev.New)
+	oldKey, oldEntry := decryptSide(ev.Old)
+	realKey := newKey
+	if realKey == "" {
+		realKey = oldKey
+	}
+	if realKey == "" {
+		return ev, false
+	}
+	ev.Key = realKey
+	ev.New = newEntry
+	ev.Old = oldEntry
+	return ev, true
+}
+
 func (f *Feature) CreateMap(groupID, storeName string, config model.RealmMapConfig, encryptToIdentityID string) error {
 	if _, err := f.groupFor(groupID); err != nil {
 		return err

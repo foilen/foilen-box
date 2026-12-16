@@ -88,7 +88,8 @@ See `pattern-encrypted-realmmap-feature.md` for the general pattern.
     "Send from peer" for peers that can fulfill a request.
 - The device store is reconciled every tick (adds missing messages, removes deleted ones), which also retries
   a failed first import (e.g. missing `READ_SMS` permission). Pending send requests are retried too.
-- Polls maps every 5s (no push notification for map changes), same cadence as the web UI.
+- Reacts to realm map change events (`Feature.Subscribe`) instead of polling; existing entries are seeded as
+  known at start so only new changes are acted on.
 - Notifications only for messages newer than 10 minutes, so an import or first sync doesn't notify every old
   message.
 - MMS attachments aren't carried (map values are capped well below typical attachment sizes); a `(media)`
