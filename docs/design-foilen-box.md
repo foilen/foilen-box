@@ -9,8 +9,8 @@ Design rationale for `cmd/` and `internal/`. For the Realm library, see `design-
   recoverable) when no display is available. macOS/Windows don't need this check.
 - Mobile (`cmd/mobile`): the gomobile entry point used by Android.
   - `StartServer` can be called by `RealmForegroundService` on boot before `MainActivity` exists. The device
-    name only applies on the first call; bridges (state sink, battery, SMS, camera) are re-applied on every
-    call.
+    name only applies on the first call; bridges (state sink, battery, SMS, camera, network) are
+    re-applied on every call.
   - Android provides the device name (the OS hostname is always `localhost`) and the OS version (no
     `/etc/os-release`).
   - Each bridge interface is declared three times (in `cmd/mobile`, `internal/webserver` and the consuming

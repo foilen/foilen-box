@@ -69,6 +69,7 @@ class RealmForegroundService : Service() {
 					null,
 					null,
 					CameraCaptureBridge(this),
+					NetworkBridge(this),
 				)
 			} catch (e: Exception) {
 				Log.e(TAG, "failed to start server", e)

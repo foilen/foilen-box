@@ -38,6 +38,13 @@ type CameraBridge interface {
 	StopCapture() error
 }
 
+type NetworkBridge interface {
+	// WifiLinkAddrs returns a JSON array of {"ip": "192.168.1.5", "prefix": 24}
+	// for each IPv4 address of the currently connected WiFi network(s), or "[]"
+	// when WiFi is not connected (e.g. on cellular only).
+	WifiLinkAddrs() string
+}
+
 func StartServer(
 	filesDir string,
 	deviceName string,
@@ -46,6 +53,7 @@ func StartServer(
 	batteryProvider BatteryProvider,
 	smsBridge SmsBridge,
 	cameraBridge CameraBridge,
+	networkBridge NetworkBridge,
 ) (string, error) {
 	mu.Lock()
 	defer mu.Unlock()
@@ -73,6 +81,9 @@ func StartServer(
 	}
 	if cameraBridge != nil {
 		server.SetCameraBridge(cameraBridge)
+	}
+	if networkBridge != nil {
+		server.SetNetworkBridge(networkBridge)
 	}
 	return server.URL(), nil
 }

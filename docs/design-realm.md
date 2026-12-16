@@ -76,8 +76,17 @@ See `features.md` for the overview. Details:
 - Fixed port `58421`, shared by every node regardless of group.
 - Messages carry `groupTopic` hashes (daily `hash(date + group private key)`) instead of group ids, so a
   passive LAN observer can't tell which groups exist without already holding a group key.
-- Sent to `255.255.255.255` with `SO_BROADCAST` instead of each interface's directed broadcast address:
-  enumerating interfaces is SELinux-blocked for regular Android apps (golang/go#40569).
+- Sent to each eligible interface's **directed** broadcast address (`ip | ~mask`), never to the limited
+  broadcast `255.255.255.255`: on a `udp4` socket bound to all interfaces that would egress on every
+  interface, including the cellular modem (the phone then receives its own beat back from its CGNAT
+  address and keeps the radio awake). Directed broadcasts route only through the interface owning the
+  subnet, so the beat stays on the LAN.
+- Eligible interfaces are up, broadcast-capable and not point-to-point (WiFi/Ethernet; cellular modems are
+  point-to-point and excluded). On Android, Go cannot enumerate interfaces (SELinux blocks netlink,
+  golang/go#40569), so the platform supplies the addresses through `UdpBroadcastInterfacesProvider`
+  (`Engine.SetUdpBroadcastInterfacesProvider`): the Android `NetworkBridge` reports the IPv4 link addresses
+  of the connected WiFi networks (`ConnectivityManager` + `TRANSPORT_WIFI`). With no addresses (WiFi down
+  or on cellular only) the beat is skipped entirely.
 - The delay between beats is random within bounds so nodes on the same LAN don't beat in lockstep.
 - A beat is skipped when every one of our group hashes has already been seen from other nodes since the last
   beat. Several peers advertising different subsets can jointly satisfy this. With no groups, a node never

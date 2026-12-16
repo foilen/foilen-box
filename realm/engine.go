@@ -51,19 +51,20 @@ type Engine struct {
 	groupConfirmedHooks   []GroupConfirmedHook
 	peerDisconnectedHooks []PeerDisconnectedHook
 
-	mu               sync.Mutex
-	running          bool
-	cfg              model.Config
-	ctx              context.Context
-	cancel           context.CancelFunc
-	host             host.Host
-	priv             crypto.PrivKey
-	kadDHT           *dht.IpfsDHT
-	dhtDatastore     *leveldb.Datastore
-	routingDiscovery *routingdisc.RoutingDiscovery
-	udpBroadcastConn *net.UDPConn
-	udpBroadcastSeen map[string]struct{}
-	dhtLoopCancels   map[string]context.CancelFunc
+	mu                             sync.Mutex
+	running                        bool
+	cfg                            model.Config
+	ctx                            context.Context
+	cancel                         context.CancelFunc
+	host                           host.Host
+	priv                           crypto.PrivKey
+	kadDHT                         *dht.IpfsDHT
+	dhtDatastore                   *leveldb.Datastore
+	routingDiscovery               *routingdisc.RoutingDiscovery
+	udpBroadcastConn               *net.UDPConn
+	udpBroadcastSeen               map[string]struct{}
+	udpBroadcastInterfacesProvider UdpBroadcastInterfacesProvider
+	dhtLoopCancels                 map[string]context.CancelFunc
 
 	lastDHTPeers []peer.AddrInfo
 
@@ -86,6 +87,12 @@ func (e *Engine) SetAppVersion(version string) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.appVersion = version
+}
+
+func (e *Engine) SetUdpBroadcastInterfacesProvider(p UdpBroadcastInterfacesProvider) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.udpBroadcastInterfacesProvider = p
 }
 
 func (e *Engine) Register(f Feature) {

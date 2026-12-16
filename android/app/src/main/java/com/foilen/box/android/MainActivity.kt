@@ -186,7 +186,7 @@ class MainActivity : ComponentActivity(), RealmStateSink, BatteryProvider, SmsBr
 	}
 
 	private fun startServer(): String =
-		Mobile.startServer(filesDir.absolutePath, deviceName(this), Build.VERSION.RELEASE, this, this, this, cameraCaptureBridge)
+		Mobile.startServer(filesDir.absolutePath, deviceName(this), Build.VERSION.RELEASE, this, this, this, cameraCaptureBridge, NetworkBridge(this))
 
 	private fun hasNotificationPermission(): Boolean =
 		ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==

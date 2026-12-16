@@ -27,6 +27,10 @@ Design rationale for `android/`. The Go side of the bridges is described in `des
 - The device name is used as the peer hostname since the OS hostname is always `localhost`.
 - Implements the gomobile bridges: `RealmStateSink`, `BatteryProvider` (sysfs is SELinux-blocked), and
   `SmsBridge`.
+- `NetworkBridge` reports the connected WiFi networks' IPv4 link addresses (`ConnectivityManager` with
+  `TRANSPORT_WIFI`; needs `ACCESS_NETWORK_STATE`) so the realm engine can scope UDP broadcast discovery to
+  WiFi only and skip beats while on cellular — Go cannot enumerate interfaces itself since SELinux blocks
+  netlink for `untrusted_app`.
 - SMS notifications open `MainActivity` with `FLAG_ACTIVITY_CLEAR_TASK`, which forces a fresh `onCreate`, so the
   deep link is handled in one place for both cold and warm starts.
 
