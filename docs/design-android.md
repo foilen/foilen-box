@@ -61,7 +61,9 @@ Design rationale for `android/`. The Go side of the bridges is described in `des
   neither the watchdog nor a `START_STICKY` restart brings it back. The service stays alive to restore
   everything if Realm is re-enabled in the same process.
 - `startForeground` must be called promptly after `startForegroundService`, even when Realm is off.
-- The notification shows peer counts, refreshed by polling every 5 minutes since Go doesn't push them.
+- The notification shows peer counts, polled every 5 minutes since Go doesn't push them, but it is only re-posted
+  when the counts actually changed: every `NotificationManager.notify` takes a wakelock and can wake the device out
+  of doze (see `battery.md`).
 - Multicast lock: UDP broadcast discovery needs it (broadcast frames fall under the Wi-Fi non-unicast filter),
   but holding it permanently wakes the radio for every LAN broadcast. It is only needed to discover *new*
   peers, so it is duty-cycled: held one tick out of 6 (~5 minutes on, ~25 off).

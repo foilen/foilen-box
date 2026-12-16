@@ -26,6 +26,9 @@ class RealmForegroundService : Service() {
 
 	private var dutyCycleTick = 0
 
+	private var lastNotifiedConnected = -1L
+	private var lastNotifiedTotal = -1L
+
 	private val peerCountRefresher = object : Runnable {
 		override fun run() {
 			updateNotification()
@@ -114,23 +117,32 @@ class RealmForegroundService : Service() {
 	}
 
 	private fun showNotification() {
+		val connected = Mobile.connectedPeersCount()
+		val total = Mobile.peersTotalCount()
+		lastNotifiedConnected = connected
+		lastNotifiedTotal = total
 		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
 			ServiceCompat.startForeground(
 				this,
 				NOTIFICATION_ID,
-				buildNotification(),
+				buildNotification(connected, total),
 				ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
 			)
 		} else {
-			startForeground(NOTIFICATION_ID, buildNotification())
+			startForeground(NOTIFICATION_ID, buildNotification(connected, total))
 		}
 	}
 
 	private fun updateNotification() {
-		getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
+		val connected = Mobile.connectedPeersCount()
+		val total = Mobile.peersTotalCount()
+		if (connected == lastNotifiedConnected && total == lastNotifiedTotal) return
+		lastNotifiedConnected = connected
+		lastNotifiedTotal = total
+		getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification(connected, total))
 	}
 
-	private fun buildNotification(): android.app.Notification {
+	private fun buildNotification(connected: Long, total: Long): android.app.Notification {
 		val contentIntent = PendingIntent.getActivity(
 			this,
 			0,
@@ -139,9 +151,6 @@ class RealmForegroundService : Service() {
 			),
 			PendingIntent.FLAG_IMMUTABLE,
 		)
-
-		val connected = Mobile.connectedPeersCount()
-		val total = Mobile.peersTotalCount()
 
 		return NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
 			.setSmallIcon(android.R.drawable.ic_dialog_info)
